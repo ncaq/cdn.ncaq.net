@@ -14,14 +14,10 @@ concurrency:
 jobs:
   deploy:
     name: deploy
-    # seminar上のセルフホストランナーで実行し、
-    # ステージングのディレクトリへrsyncして、
-    # 書き終えた印をtouchする。
-    # 印を見たホストのサービスが、
-    # シンボリックリンクなどを捨てて配信ディレクトリへ写す。
-    # ランナー定義はdotfilesのnixos/host/seminar/github-runner/に、
-    # 同期の定義はnixos/host/seminar/cdn.nixにある。
-    runs-on: [self-hosted, Linux]
+    # `public/`をCloudflare R2のバケットへS3互換のAPIで同期する。
+    # バケットはカスタムドメインのcdn.ncaq.netで公開されている。
+    # バケットやリダイレクトの定義はinfra.ncaq.netのcloudflare/cdn.tfにある。
+    runs-on: ubuntu-26.04
     permissions:
       contents: read # リポジトリコンテンツの読み取り
     timeout-minutes: 30
@@ -29,12 +25,20 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      # git lfsがマシンに存在しているだけだと`git lfs pull`がスキップされるためセットアップを実行。
-      - run: git lfs install
       # checkoutの`lfs: true`はworktree展開前に`git lfs fetch`を実行するため、
       # `.lfsconfig`のForgejo向けURLが読まれずGitHubのLFSエンドポイントに向かって404になる。
       # checkout後に手動でpullすれば`.lfsconfig`が有効になる。
+      - run: git lfs install
       - run: git lfs pull
-      # パーミッションの正規化はホストの同期が行う。
-      - run: rsync --checksum --recursive --delete public/ /mnt/noa/cdn.ncaq.net-deploy/public/
-      - run: touch /mnt/noa/cdn.ncaq.net-deploy/deployed
+      - uses: ncaq/nix-composite-action@a1ae154968e9b2bbbefa6f0aabaa00b264ffcf04 # v4.3.1
+      # `--checksum`で中身が変わったファイルだけを送り、
+      # `public/`に無いオブジェクトはバケットから消す。
+      # トークンはこのバケットだけに絞っていてバケットを作る権限が無いので、
+      # バケットの存在の確認と作成を`--s3-no-check-bucket`で省く。
+      - run: nix run '.#rclone' -- sync --checksum --s3-no-check-bucket --verbose public/ r2:cdn-ncaq-net
+        env:
+          RCLONE_CONFIG_R2_TYPE: s3
+          RCLONE_CONFIG_R2_PROVIDER: Cloudflare
+          RCLONE_CONFIG_R2_ENDPOINT: https://4b2c1dc7f7d5003cd6376ee9aed1285d.r2.cloudflarestorage.com
+          RCLONE_CONFIG_R2_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          RCLONE_CONFIG_R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}

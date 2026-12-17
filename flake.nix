@@ -62,6 +62,7 @@
             # flake.lockの管理バージョンをre-exportすることで安定した利用を促進。
             inherit (pkgs)
               nix-fast-build
+              rclone
               ;
           };
 
