@@ -7,8 +7,12 @@ HTTPで配布したいものを置きます。
 # デプロイ
 
 masterにpushされると、
-GitHub Actionsのセルフホストランナーが自宅サーバseminarの配信ディレクトリへrsyncします。
+GitHub Actionsが`public/`をCloudflare R2のバケット`cdn-ncaq-net`へrcloneで同期します。
 
-配信はseminarのCaddyからCloudflare Tunnel経由で行われます。
-サーバ側の設定は[dotfiles](https://github.com/ncaq/dotfiles)の`nixos/host/seminar/cdn.nix`、
-DNSなどは[infra.ncaq.net](https://github.com/ncaq/infra.ncaq.net)にあります。
+配信はバケットをカスタムドメインで公開して行われます。
+ディレクトリの一覧は返しません。
+バケットとリダイレクトの定義は[infra.ncaq.net](https://github.com/ncaq/infra.ncaq.net)の`cloudflare/cdn.tf`にあります。
+
+同期に使うR2のAPIトークンは、
+このバケットだけに絞ったObject Read & Writeのものを、
+リポジトリのsecretの`R2_ACCESS_KEY_ID`と`R2_SECRET_ACCESS_KEY`に置きます。
